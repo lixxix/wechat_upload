@@ -1,0 +1,27 @@
+
+# 服务器配置
+server:
+  # 监听地址
+  host: "0.0.0.0"
+
+  # 监听端口
+  port: 7888
+
+  # 运行模式: debug | release
+  mode: "release"
+
+# postgres数据库配置
+database:
+  host: "127.0.0.1"
+  port: 5432
+  username: "lixxix"
+  password: "lixxix"
+  name: "wechat"  # 数据库名
+  max_idle_conns: 10
+  max_open_conns: 100
+  debug: false
+
+# JWT配置
+jwt:
+  secret: "yourjwtword"
+  expiry_hours: 24

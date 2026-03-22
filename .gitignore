@@ -1,0 +1,36 @@
+# If you prefer the allow list template instead of the deny list, see community template:
+# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
+#
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+wechat_upload
+# Test binary, built with `go test -c`
+*.test
+*.log
+*.lnk
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+*.sqlite
+.vscode
+.idea
+
+
+wechat_offical
+
+*.zip
+# Dependency directories (remove the comment below to include it)
+# vendor/
+/bin
+
+*.pprof
+# Go workspace file
+go.work
+detect/checkserver
+logger/logger_s
+game/conf/game_service.yaml
+/tmp

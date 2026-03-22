@@ -12,6 +12,8 @@ import (
 type SDKManager interface {
 	// GetClient 获取或创建指定配置的 SDK 客户端
 	GetClient(cfg *model.WeChatConfig) (*SDKClient, error)
+	// GetClientByCredentials 通过 AppID 和 AppSecret 创建 SDK 客户端（不经过用户配置）
+	GetClientByCredentials(appID, appSecret string) (*SDKClient, error)
 	// Invalidate 移除指定用户的缓存客户端
 	Invalidate(userID uint)
 	// InvalidateAll 清除所有缓存的客户端
@@ -41,11 +43,16 @@ func (m *sdkManager) GetClient(cfg *model.WeChatConfig) (*SDKClient, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("微信配置为空")
 	}
-	if cfg.AppID == "" || cfg.AppSecret == "" {
-		return nil, fmt.Errorf("微信配置不完整")
+	return m.GetClientByCredentials(cfg.AppID, cfg.AppSecret)
+}
+
+// GetClientByCredentials 通过 AppID 和 AppSecret 创建 SDK 客户端
+func (m *sdkManager) GetClientByCredentials(appID, appSecret string) (*SDKClient, error) {
+	if appID == "" || appSecret == "" {
+		return nil, fmt.Errorf("AppID 或 AppSecret 为空")
 	}
 
-	key := m.cacheKey(cfg)
+	key := appID + ":" + appSecret
 
 	// 先尝试读取缓存
 	m.lock.RLock()
@@ -64,7 +71,7 @@ func (m *sdkManager) GetClient(cfg *model.WeChatConfig) (*SDKClient, error) {
 		return client, nil
 	}
 
-	client, err := NewSDKClientWithCredentials(cfg.AppID, cfg.AppSecret)
+	client, err := NewSDKClientWithCredentials(appID, appSecret)
 	if err != nil {
 		return nil, fmt.Errorf("创建SDK客户端失败: %w", err)
 	}

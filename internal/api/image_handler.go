@@ -19,27 +19,55 @@ import (
 // ImageHandler 图片处理器
 type ImageHandler struct {
 	imageRepo      repository.UploadedImageRepository
+	userRepo       repository.UserRepository
 	sdkManager     wechat.SDKManager
 	materialClient *wechat.MaterialClient
 	useSDK         bool
 }
 
 // NewImageHandler 创建图片处理器
-func NewImageHandler(imageRepo repository.UploadedImageRepository, sdkManager wechat.SDKManager) *ImageHandler {
+func NewImageHandler(imageRepo repository.UploadedImageRepository, userRepo repository.UserRepository, sdkManager wechat.SDKManager) *ImageHandler {
 	return &ImageHandler{
 		imageRepo:  imageRepo,
+		userRepo:   userRepo,
 		sdkManager: sdkManager,
 		useSDK:     sdkManager != nil,
 	}
 }
 
 // getSDKClient 获取当前用户的 SDK 客户端
+// 优先级：1. Header 凭证 > 2. 管理员代操作 > 3. 当前用户配置
 func (h *ImageHandler) getSDKClient(c *gin.Context) (*wechat.SDKClient, error) {
-	user := middleware.GetUser(c)
-	if user == nil || user.WeChatConfig == nil {
+	// 优先级1: 检查 Header 是否直接传了 AppID 和 AppSecret
+	appID := c.GetHeader("X-Wx-AppID")
+	appSecret := c.GetHeader("X-Wx-AppSecret")
+	if appID != "" && appSecret != "" {
+		return h.sdkManager.GetClientByCredentials(appID, appSecret)
+	}
+
+	currentUser := middleware.GetUser(c)
+
+	// 优先级2: 检查是否为管理员代操作
+	targetUserID := middleware.GetEffectiveUserID(c)
+	currentUserID := middleware.GetUserID(c)
+
+	if targetUserID != currentUserID && h.userRepo != nil && currentUser != nil {
+		// 管理员代操作，使用目标用户的配置
+		user, err := h.userRepo.GetUserWithWeChatConfig(c.Request.Context(), targetUserID)
+		if err != nil {
+			return nil, fmt.Errorf("获取目标用户信息失败: %w", err)
+		}
+		if user == nil || user.WeChatConfig == nil {
+			return nil, fmt.Errorf("目标用户未配置微信公众平台账号")
+		}
+		return h.sdkManager.GetClient(user.WeChatConfig)
+	}
+
+	// 优先级3: 使用当前用户配置
+	if currentUser == nil || currentUser.WeChatConfig == nil {
 		return nil, fmt.Errorf("用户未配置微信公众平台账号")
 	}
-	return h.sdkManager.GetClient(user.WeChatConfig)
+	return h.sdkManager.GetClient(currentUser.WeChatConfig)
 }
 
 // UploadImageWithCheckRequest 上传图片请求（带检查）

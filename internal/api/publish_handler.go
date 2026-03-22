@@ -42,7 +42,16 @@ func NewPublishHandler(
 }
 
 // getSDKClient 获取当前用户的 SDK 客户端
+// 优先级：1. Header 凭证 > 2. 当前用户配置
 func (h *PublishHandler) getSDKClient(c *gin.Context) (*wechat.SDKClient, error) {
+	// 优先级1: 检查 Header 是否直接传了 AppID 和 AppSecret
+	appID := c.GetHeader("X-Wx-AppID")
+	appSecret := c.GetHeader("X-Wx-AppSecret")
+	if appID != "" && appSecret != "" {
+		return h.sdkManager.GetClientByCredentials(appID, appSecret)
+	}
+
+	// 优先级2: 使用当前用户配置
 	user := middleware.GetUser(c)
 	if user == nil || user.WeChatConfig == nil {
 		return nil, fmt.Errorf("用户未配置微信公众平台账号")
@@ -88,7 +97,7 @@ func (h *PublishHandler) PublishArticle(c *gin.Context) {
 		return
 	}
 
-	// 获取当前用户ID
+	// 获取当前用户ID（登录用户）
 	userID, exists := c.Get("user_id")
 	if !exists {
 		c.JSON(http.StatusUnauthorized, Response{
@@ -98,6 +107,7 @@ func (h *PublishHandler) PublishArticle(c *gin.Context) {
 		})
 		return
 	}
+	userIDUint := userID.(uint)
 
 	// 获取 SDK 客户端
 	sdkClient, err := h.getSDKClient(c)
@@ -172,8 +182,13 @@ func (h *PublishHandler) PublishArticle(c *gin.Context) {
 		return
 	}
 
+	// 判断是更新还是新建草稿
+	isUpdate := article.DraftID != ""
+
 	// 确保封面图已上传到微信
-	thumbMediaID, err := h.ensureThumbMediaID(ctx, sdkClient, userID.(uint), article.ThumbURL, article.ThumbMediaID)
+	// 注意：当更新草稿时，必须重新上传封面图以获取新的 media_id
+	// 因为 WeChat UpdateDraft API 不接受之前使用过的 thumb_media_id
+	thumbMediaID, err := h.ensureThumbMediaID(ctx, sdkClient, userIDUint, article.ThumbURL, article.ThumbMediaID, isUpdate)
 	if err != nil {
 		c.JSON(http.StatusBadGateway, Response{
 			Code:    40012,
@@ -184,7 +199,7 @@ func (h *PublishHandler) PublishArticle(c *gin.Context) {
 	}
 
 	// 替换 markdown 中的图片为微信图片 URL
-	processedContent, imageCount, err := h.replaceImagesInMarkdown(ctx, sdkClient, userID.(uint), article.Content)
+	processedContent, imageCount, err := h.replaceImagesInMarkdown(ctx, sdkClient, userIDUint, article.Content)
 	if err != nil {
 		c.JSON(http.StatusBadGateway, Response{
 			Code:    40009,
@@ -220,8 +235,6 @@ func (h *PublishHandler) PublishArticle(c *gin.Context) {
 		NeedOpenComment:    1,
 		OnlyFansCanComment: 0,
 	}
-
-	isUpdate := article.DraftID != ""
 
 	log.Printf("[Publish] 开始发布文章: id=%d, title=%s, thumb_media_id=%s, draft_id=%s, is_update=%v, content_length=%d",
 		article.ID, article.Title, thumbMediaID, article.DraftID, isUpdate, len(htmlContent))
@@ -395,7 +408,8 @@ func (h *PublishHandler) uploadImageToWeChat(ctx context.Context, sdkClient *wec
 }
 
 // ensureThumbMediaID 确保封面图已上传到微信，返回 media_id
-func (h *PublishHandler) ensureThumbMediaID(ctx context.Context, sdkClient *wechat.SDKClient, userID uint, thumbURL string, currentMediaID string) (string, error) {
+// 当 isUpdate 为 true 时，强制重新上传以获取新的 media_id
+func (h *PublishHandler) ensureThumbMediaID(ctx context.Context, sdkClient *wechat.SDKClient, userID uint, thumbURL string, currentMediaID string, isUpdate bool) (string, error) {
 	// 如果没有封面图 URL，返回当前的 media_id（可能为空）
 	if thumbURL == "" {
 		return currentMediaID, nil
@@ -407,7 +421,9 @@ func (h *PublishHandler) ensureThumbMediaID(ctx context.Context, sdkClient *wech
 		return "", fmt.Errorf("查询封面图记录失败: %w", err)
 	}
 
-	if existing != nil && existing.MediaID != "" {
+	// 当更新草稿时，必须重新上传封面图以获取新的 media_id
+	// WeChat UpdateDraft API 不接受之前使用过的 thumb_media_id
+	if existing != nil && existing.MediaID != "" && !isUpdate {
 		log.Printf("[Publish] 封面图已存在: url=%s, media_id=%s", thumbURL, existing.MediaID)
 		return existing.MediaID, nil
 	}

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -153,4 +154,39 @@ func GetUser(c *gin.Context) *model.User {
 		}
 	}
 	return nil
+}
+
+// IsAdmin 检查当前用户是否为管理员
+func IsAdmin(c *gin.Context) bool {
+	user := GetUser(c)
+	return user != nil && user.IsAdmin
+}
+
+// GetEffectiveUserID 获取有效的用户ID（支持管理员代操作）
+// 如果请求携带了 X-Target-User-ID header 且当前用户是管理员，则返回目标用户ID
+// 否则返回当前登录用户的ID
+func GetEffectiveUserID(c *gin.Context) uint {
+	targetUserID := c.GetHeader("X-Target-User-ID")
+	if targetUserID != "" && IsAdmin(c) {
+		var tid uint
+		if _, err := fmt.Sscanf(targetUserID, "%d", &tid); err == nil && tid > 0 {
+			return tid
+		}
+	}
+	return GetUserID(c)
+}
+
+// RequireAdmin 检查是否为管理员，要求必须是管理员才能继续
+func RequireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !IsAdmin(c) {
+			c.JSON(http.StatusForbidden, gin.H{
+				"code":    40301,
+				"message": "需要管理员权限",
+			})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
 }

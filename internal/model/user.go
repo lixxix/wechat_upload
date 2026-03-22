@@ -16,6 +16,7 @@ type User struct {
 
 	Username string    `gorm:"uniqueIndex;size:64;not null" json:"username"`
 	Password string   `gorm:"size:255;not null" json:"-"` // 不返回给前端
+	IsAdmin  bool     `gorm:"default:false" json:"is_admin"` // 是否为管理员
 
 	// 关联的微信配置
 	WeChatConfig *WeChatConfig `gorm:"foreignKey:UserID" json:"wechat_config,omitempty"`

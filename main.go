@@ -90,7 +90,7 @@ func main() {
 	themeHandler := api.NewThemeHandler(themeRepo)
 
 	// 创建图片处理器
-	imageHandler := api.NewImageHandler(imageRepo, sdkManager)
+	imageHandler := api.NewImageHandler(imageRepo, userRepo, sdkManager)
 
 	// 创建发布处理器
 	publishHandler := api.NewPublishHandler(articleRepo, themeRepo, imageRepo, sdkManager)
@@ -103,7 +103,7 @@ func main() {
 	router.Use(api.LoggerMiddleware())
 
 	// 创建处理器并设置路由（使用SDK管理器，按用户配置）
-	handler := api.NewSDKHandler(sdkManager)
+	handler := api.NewSDKHandler(sdkManager, userRepo)
 	handler.SetupRoutes(router)
 
 	// 设置认证路由
@@ -143,6 +143,16 @@ func main() {
 		imageGroup.POST("/upload", imageHandler.UploadImageWithCheck)
 		imageGroup.POST("/upload-local", imageHandler.UploadLocalImage)
 		imageGroup.GET("", imageHandler.ListImages)
+	}
+
+	// 设置素材路由（需要认证）
+	materialGroup := router.Group("/api/v1/material")
+	materialGroup.Use(authMiddleware.AuthRequired())
+	{
+		materialGroup.POST("/list", imageHandler.ListMaterials)
+		materialGroup.POST("/get", imageHandler.GetMaterial)
+		materialGroup.POST("/delete", imageHandler.DeleteMaterial)
+		materialGroup.POST("/upload", imageHandler.UploadMaterial)
 	}
 
 	// 创建HTTP服务器

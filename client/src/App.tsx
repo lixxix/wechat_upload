@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ArticleListPage } from './pages/ArticleListPage';
 import { ArticleEditorPage } from './pages/ArticleEditorPage';
 import { ArticleDetailPage } from './pages/ArticleDetailPage';
+import { MaterialPage } from './pages/MaterialPage';
 
 function App() {
   return (
@@ -52,6 +53,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <ArticleEditorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/materials"
+              element={
+                <ProtectedRoute>
+                  <MaterialPage />
                 </ProtectedRoute>
               }
             />

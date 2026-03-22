@@ -7,7 +7,6 @@ export interface User {
 export interface WechatConfig {
   app_id: string;
   app_secret: string;
-  api_url: string;
   nickname?: string;
   is_active: boolean;
 }

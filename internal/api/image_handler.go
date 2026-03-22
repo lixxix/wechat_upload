@@ -428,3 +428,348 @@ func (h *ImageHandler) ListImages(c *gin.Context) {
 		},
 	})
 }
+
+// ==================== 素材管理 ====================
+
+// ListMaterialRequest 批量获取素材请求参数
+type ListMaterialRequest struct {
+	Type   string `json:"type" binding:"required"`
+	Offset int    `json:"offset" binding:"min=0"`
+	Count  int    `json:"count" binding:"required,min=1,max=20"`
+}
+
+// GetMaterialRequest 获取素材请求参数
+type GetMaterialRequest struct {
+	MediaID string `json:"media_id" binding:"required"`
+}
+
+// DeleteMaterialRequest 删除素材请求参数
+type DeleteMaterialRequest struct {
+	MediaID string `json:"media_id" binding:"required"`
+}
+
+// UploadMaterialRequest 上传素材查询参数
+type UploadMaterialRequest struct {
+	Type         string `form:"type" binding:"required"`
+	Title        string `form:"title,omitempty"`
+	Introduction string `form:"introduction,omitempty"`
+}
+
+// ListMaterials 批量获取永久素材列表
+// @Summary      批量获取永久素材列表
+// @Description  分页获取指定类型的永久素材列表
+// @Tags         material
+// @Accept       json
+// @Produce      json
+// @Param        request body ListMaterialRequest true "type, offset, count"
+// @Success      200  {object}  Response
+// @Failure      400  {object}  Response
+// @Failure      502  {object}  Response
+// @Router       /api/v1/material/list [post]
+func (h *ImageHandler) ListMaterials(c *gin.Context) {
+	var req ListMaterialRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40001,
+			Message: "参数验证失败: " + err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	// 验证素材类型
+	validTypes := map[string]bool{
+		"image": true,
+		"voice": true,
+		"video": true,
+		"thumb": true,
+	}
+	if !validTypes[req.Type] {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40002,
+			Message: "无效的素材类型，支持的类型: image, voice, video, thumb",
+			Data:    nil,
+		})
+		return
+	}
+
+	sdkClient, err := h.getSDKClient(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40003,
+			Message: err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	result, err := sdkClient.BatchGetMaterial(req.Type, req.Offset, req.Count)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, Response{
+			Code:    40004,
+			Message: err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, Response{
+		Code:    0,
+		Message: "success",
+		Data:    result,
+	})
+}
+
+// GetMaterial 获取永久素材
+// @Summary      获取永久素材
+// @Description  根据media_id获取永久素材
+// @Tags         material
+// @Accept       json
+// @Produce      json,application/octet-stream
+// @Param        request body GetMaterialRequest true "media_id"
+// @Success      200  {object}  Response
+// @Failure      400  {object}  Response
+// @Failure      502  {object}  Response
+// @Router       /api/v1/material/get [post]
+func (h *ImageHandler) GetMaterial(c *gin.Context) {
+	var req GetMaterialRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40005,
+			Message: "参数验证失败: " + err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	sdkClient, err := h.getSDKClient(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40006,
+			Message: err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	result, err := sdkClient.GetMaterial(req.MediaID)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, Response{
+			Code:    40007,
+			Message: err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	// 如果是二进制内容，直接返回
+	if result.IsBinary {
+		c.DataFromReader(http.StatusOK, int64(len(result.Body)), result.Header.Get("Content-Type"), bytes.NewReader(result.Body), nil)
+		return
+	}
+
+	c.JSON(http.StatusOK, Response{
+		Code:    0,
+		Message: "success",
+		Data:    result,
+	})
+}
+
+// DeleteMaterial 删除永久素材
+// @Summary      删除永久素材
+// @Description  根据media_id删除永久素材
+// @Tags         material
+// @Accept       json
+// @Produce      json
+// @Param        request body DeleteMaterialRequest true "media_id"
+// @Success      200  {object}  Response
+// @Failure      400  {object}  Response
+// @Failure      502  {object}  Response
+// @Router       /api/v1/material/delete [post]
+func (h *ImageHandler) DeleteMaterial(c *gin.Context) {
+	var req DeleteMaterialRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40008,
+			Message: "参数验证失败: " + err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	sdkClient, err := h.getSDKClient(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40009,
+			Message: err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	result, err := sdkClient.DeleteMaterial(req.MediaID)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, Response{
+			Code:    40010,
+			Message: err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, Response{
+		Code:    0,
+		Message: "success",
+		Data:    result,
+	})
+}
+
+// validateFileSize 验证文件大小
+func validateFileSize(size int64, materialType string) error {
+	limits := map[string]int64{
+		"image": 10 * 1024 * 1024,   // 10MB
+		"voice": 2 * 1024 * 1024,    // 2MB
+		"video": 1024 * 1024 * 1024, // 1GB
+		"thumb": 64 * 1024,          // 64KB
+	}
+
+	limit, ok := limits[materialType]
+	if !ok {
+		return fmt.Errorf("未知的素材类型: %s", materialType)
+	}
+
+	if size > limit {
+		return fmt.Errorf("文件大小超过限制: %s 最大 %dMB", materialType, limit/(1024*1024))
+	}
+
+	return nil
+}
+
+// UploadMaterial 上传永久素材
+// @Summary      上传永久素材
+// @Description  上传永久素材（图片、语音、视频、缩略图）
+// @Tags         material
+// @Accept       multipart/form-data
+// @Produce      json
+// @Param        type formData string true "素材类型: image, voice, video, thumb"
+// @Param        title formData string false "标题（视频素材必填）"
+// @Param        introduction formData string false "简介（视频素材必填）"
+// @Param        media formData file true "媒体文件"
+// @Success      200  {object}  Response
+// @Failure      400  {object}  Response
+// @Failure      502  {object}  Response
+// @Router       /api/v1/material/upload [post]
+func (h *ImageHandler) UploadMaterial(c *gin.Context) {
+	var req UploadMaterialRequest
+	if err := c.ShouldBind(&req); err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40011,
+			Message: "参数验证失败: " + err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	// 验证素材类型
+	validTypes := map[string]bool{
+		"image": true,
+		"voice": true,
+		"video": true,
+		"thumb": true,
+	}
+	if !validTypes[req.Type] {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40012,
+			Message: "无效的素材类型，支持的类型: image, voice, video, thumb",
+			Data:    nil,
+		})
+		return
+	}
+
+	// 获取上传文件
+	fileHeader, err := c.FormFile("media")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40013,
+			Message: "获取上传文件失败: " + err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	// 验证文件大小
+	if err := validateFileSize(fileHeader.Size, req.Type); err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40014,
+			Message: err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	// 打开文件
+	file, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40015,
+			Message: "打开文件失败: " + err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+	defer file.Close()
+
+	// 读取文件内容
+	data, err := io.ReadAll(file)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40016,
+			Message: "读取文件失败: " + err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	sdkClient, err := h.getSDKClient(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    40017,
+			Message: err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	// 视频类型需要描述信息
+	var videoDesc *wechat.VideoDescription
+	if req.Type == "video" {
+		if req.Title == "" || req.Introduction == "" {
+			c.JSON(http.StatusBadRequest, Response{
+				Code:    40018,
+				Message: "视频素材需要提供标题和简介",
+				Data:    nil,
+			})
+			return
+		}
+		videoDesc = &wechat.VideoDescription{
+			Title:        req.Title,
+			Introduction: req.Introduction,
+		}
+	}
+
+	result, err := sdkClient.AddMaterial(bytes.NewReader(data), fileHeader.Filename, wechat.MaterialType(req.Type), videoDesc)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, Response{
+			Code:    40019,
+			Message: "上传到微信失败: " + err.Error(),
+			Data:    nil,
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, Response{
+		Code:    0,
+		Message: "success",
+		Data:    result,
+	})
+}

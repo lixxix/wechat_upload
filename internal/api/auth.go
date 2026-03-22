@@ -115,7 +115,6 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	if user.WeChatConfig != nil {
 		responseUser["wechat_config"] = gin.H{
 			"app_id":    user.WeChatConfig.AppID,
-			"api_url":   user.WeChatConfig.APIURL,
 			"nickname":  user.WeChatConfig.Nickname,
 			"is_active": user.WeChatConfig.IsActive,
 		}
@@ -243,7 +242,6 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 	if user.WeChatConfig != nil {
 		responseUser["wechat_config"] = gin.H{
 			"app_id":     user.WeChatConfig.AppID,
-			"api_url":    user.WeChatConfig.APIURL,
 			"nickname":   user.WeChatConfig.Nickname,
 			"is_active":  user.WeChatConfig.IsActive,
 			"is_default": user.WeChatConfig.IsDefault,
@@ -261,7 +259,6 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 type UpdateWeChatConfigRequest struct {
 	AppID     string `json:"app_id" binding:"required"`
 	AppSecret string `json:"app_secret" binding:"required"`
-	APIURL    string `json:"api_url" binding:"required"`
 	Nickname  string `json:"nickname"`
 }
 
@@ -312,7 +309,6 @@ func (h *AuthHandler) UpdateWeChatConfig(c *gin.Context) {
 		wechatConfig = &configs[0]
 		wechatConfig.AppID = req.AppID
 		wechatConfig.AppSecret = req.AppSecret
-		wechatConfig.APIURL = req.APIURL
 		wechatConfig.Nickname = req.Nickname
 		wechatConfig.IsActive = true
 		if err := h.wechatRepo.Update(c.Request.Context(), wechatConfig); err != nil {
@@ -328,7 +324,6 @@ func (h *AuthHandler) UpdateWeChatConfig(c *gin.Context) {
 			UserID:    user.ID,
 			AppID:     req.AppID,
 			AppSecret: req.AppSecret,
-			APIURL:    req.APIURL,
 			Nickname:  req.Nickname,
 			IsActive:  true,
 			IsDefault: true,
@@ -353,7 +348,6 @@ func (h *AuthHandler) UpdateWeChatConfig(c *gin.Context) {
 		Data: gin.H{
 			"id":        wechatConfig.ID,
 			"app_id":    wechatConfig.AppID,
-			"api_url":   wechatConfig.APIURL,
 			"nickname":  wechatConfig.Nickname,
 			"is_active": wechatConfig.IsActive,
 		},

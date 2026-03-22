@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router-dom';
 import { Upload, List, FileText, Edit3 } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { PageContainer } from '../components/layout/PageContainer';
@@ -12,11 +13,11 @@ import { maskString } from '../utils/storage';
 interface ConfigFormData {
   app_id: string;
   app_secret: string;
-  api_url: string;
   nickname: string;
 }
 
 export function DashboardPage() {
+  const navigate = useNavigate();
   const { user, updateWechatConfig } = useAuth();
   const { message, showMessage } = useMessage();
   const [isEditing, setIsEditing] = useState(false);
@@ -42,7 +43,6 @@ export function DashboardPage() {
       await updateWechatConfig({
         app_id: data.app_id,
         app_secret: data.app_secret,
-        api_url: data.api_url,
         nickname: data.nickname,
         is_active: false,
       });
@@ -60,14 +60,12 @@ export function DashboardPage() {
       reset({
         app_id: wechatConfig.app_id,
         app_secret: wechatConfig.app_secret,
-        api_url: wechatConfig.api_url || 'https://api.weixin.qq.com',
         nickname: wechatConfig.nickname || '',
       });
     } else {
       reset({
         app_id: '',
         app_secret: '',
-        api_url: 'https://api.weixin.qq.com',
         nickname: '',
       });
     }
@@ -102,10 +100,10 @@ export function DashboardPage() {
                       {maskString(wechatConfig.app_id)}
                     </p>
                   </div>
-                  <div className="p-4 bg-gray-50 rounded-lg">
-                    <p className="text-xs text-gray-400 mb-1">API地址</p>
-                    <p className="text-sm text-gray-800">
-                      {wechatConfig.api_url || '-'}
+                    <div className="p-4 bg-gray-50 rounded-lg">
+                    <p className="text-xs text-gray-400 mb-1">AppSecert</p>
+                    <p className="text-sm text-gray-800 break-all">
+                      {maskString(wechatConfig.app_secret)}
                     </p>
                   </div>
                   <div className="p-4 bg-gray-50 rounded-lg">
@@ -147,11 +145,6 @@ export function DashboardPage() {
                 {...register('app_secret', { required: '请输入AppSecret' })}
               />
               <Input
-                label="API地址"
-                placeholder="请输入微信API地址"
-                {...register('api_url')}
-              />
-              <Input
                 label="公众号昵称（可选）"
                 placeholder="请输入公众号昵称"
                 {...register('nickname')}
@@ -180,13 +173,13 @@ export function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <Button variant="secondary" leftIcon={<Upload className="w-4 h-4" />}>
+            <Button variant="secondary" leftIcon={<Upload className="w-4 h-4" />} onClick={() => navigate('/materials')}>
               上传素材
             </Button>
-            <Button variant="secondary" leftIcon={<List className="w-4 h-4" />}>
+            <Button variant="secondary" leftIcon={<List className="w-4 h-4" />} onClick={() => navigate('/materials')}>
               素材列表
             </Button>
-            <Button variant="secondary" leftIcon={<FileText className="w-4 h-4" />}>
+            <Button variant="secondary" leftIcon={<FileText className="w-4 h-4" />} onClick={() => navigate('/articles')}>
               草稿箱
             </Button>
           </div>
